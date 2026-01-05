@@ -1,3 +1,8 @@
+# ON THE MECHANISMS OF COLLABORATIVE LEARNING IN VAE RECOMMENDERS
+
+This repository contains code to reproduce the experiments in the paper "ON THE MECHANISMS OF COLLABORATIVE LEARNING IN VAE RECOMMENDERS": [arXiv](https://arxiv.org/pdf/2511.06781).
+
+
 ### Datasets and preprocessing
 
 * [MovieLens 20m](https://grouplens.org/datasets/movielens/20m/)

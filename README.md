@@ -1,115 +1,145 @@
-# ON THE MECHANISMS OF COLLABORATIVE LEARNING IN VAE RECOMMENDERS
+# On the Mechanisms of Collaborative Learning in VAE Recommenders
 
-This repository contains code to reproduce the experiments in the paper "ON THE MECHANISMS OF COLLABORATIVE LEARNING IN VAE RECOMMENDERS": [arXiv](https://arxiv.org/pdf/2511.06781).
+[![arXiv](https://img.shields.io/badge/arXiv-2511.06781-b31b1b.svg)](https://arxiv.org/abs/2511.06781)
 
+This repository contains the official implementation of the paper
+[**On the Mechanisms of Collaborative Learning in VAE Recommenders**](https://arxiv.org/abs/2511.06781) (ICLR 2026).
 
-### Datasets and preprocessing
+VAE-based collaborative filtering mostly exploits *local* collaboration among input-similar users while under-using *global* collaboration between distant-but-related users. This work analyzes the mechanisms behind this (latent proximity, β-KL regularization, input masking) and proposes **Personalized Item Alignment (PIA)** — an anchor regularizer that aligns user posteriors with item embeddings, enabling global consistency while preserving user identity. The method is validated on MovieLens-20M, Netflix, and Million Song Data, and was deployed on an Amazon streaming platform following a successful online experiment.
 
-* [MovieLens 20m](https://grouplens.org/datasets/movielens/20m/)
-* [Netflix](https://www.kaggle.com/netflix-inc/netflix-prize-data)
-* [Million Song](http://millionsongdataset.com/)
+## Installation
 
+```bash
+pip install -r requirements.txt
+```
+
+The code was tested with Python 3.8, PyTorch 2.4, and CUDA 12.1.
+
+## Repository structure
+
+| File | Purpose |
+|---|---|
+| `train.py` | Train a model |
+| `evaluation.py` | Evaluate a trained checkpoint (Recall@K, NDCG@K) |
+| `plot_tsne.py` | Visualize user representations with t-SNE |
+| `model.py` | VAE architectures (shallow, RecVAE, hierarchical gated) |
+| `data.py` | Data loading |
+| `utils/` | Dataset preprocessing, losses, layers, optimizer utilities |
+
+## Datasets and preprocessing
+
+* [MovieLens 20M](https://grouplens.org/datasets/movielens/20m/)
+* [Netflix Prize](https://www.kaggle.com/netflix-inc/netflix-prize-data)
+* [Million Song Data](http://millionsongdataset.com/)
 
 After downloading the datasets:
 
-* Place them in a suitable location, e.g., `/your_root_directory/data`.
+1. Place them under a root directory of your choice, e.g. `/your_root_directory/data`.
+2. Rename the unzipped folders as needed — e.g. the code expects the MovieLens data in `/your_root_directory/data/ml-20m`.
 
-* Rename the unzipped folders as needed. For example, the code expects the MovieLens data in `/your_root_directory/data/ml-20m`.
+Then generate the train/validation/test splits:
 
-**Preparing Input Data** 
-
-
-- MovieLens 20m
-
-```
+```bash
+# MovieLens 20M
 python -m utils.movieLens -root /your_root_directory
-```
 
-- Netflix
-
-```
+# Netflix
 python -m utils.netflix -root /your_root_directory
-```
 
-- Million Song
-
-```
+# Million Song Data
 python -m utils.MSD -root /your_root_directory
 ```
 
+This produces the following files per dataset:
 
-This will generate the following files:
-* `unique_sid.txt` is used for helping to read `train.csv` and it is optional.
-* `train.csv` contains the training data.
-* `validation_tr.csv` is used as input for the model in validation stage.
-* `validation_te.csv` is used for testing the model output in validation stage.
-* `test_tr.csv`, `test_te.csv` are the same as `validation_tr.csv`, `validation_te.csv` but used in testing stage.
+* `train.csv` — training data.
+* `validation_tr.csv` / `validation_te.csv` — model input and held-out targets for the validation stage.
+* `test_tr.csv` / `test_te.csv` — model input and held-out targets for the testing stage.
+* `unique_sid.txt` — item-ID mapping used when reading `train.csv` (optional).
 
-### Train
+## Training
 
-To train the model, run:
-
-```
+```bash
 python -m train -root /your_root_directory -dataset ml-20m -lambda_alignment 8 -lambda_scale 1.2
 ```
-The best-val model obtained in training will be saved by default at `/your_root_directory/checkpoint/model_name.pt`.
 
+The checkpoint with the best validation score is saved to
+`/your_root_directory/checkpoints/<dataset>/` with an auto-generated name encoding the
+configuration (printed at the start of training).
 
-#### Model type
-- `-model_type shallow`
-- `-model_type rec`
-- `-model_type hierachical_gated`
+### Key options
 
-#### Prior type
-- `-prior_type normal`
-- `-prior_type composition`
-- `-prior_type vamp`
+| Argument | Choices / default | Description |
+|---|---|---|
+| `-dataset` | `ml-20m`, `netflix`, `MSD` | Dataset to train on |
+| `-model_type` | `shallow` (default), `rec`, `hierachical_gated` | Encoder/decoder architecture |
+| `-prior_type` | `normal` (default), `composition`, `vamp` | Latent prior |
+| `-posterior_type` | `vae` (default), `iaf` | Posterior family |
+| `-lambda_alignment` | default `8` | PIA alignment strength; set `0` to disable PIA |
+| `-lambda_scale` | default `1.2` | PIA scale weight |
+| `-rho` | default `5` | PIA temperature |
+| `-alternative_training` | flag | Alternate encoder/decoder updates (RecVAE-style) |
+| `-n_epochs` / `-lr` / `-batch_size` | `400` / `5e-4` / `500` | Optimization settings |
 
-#### Personalized Item Alignment (Default Settings)
-- `-lambda_alignment 8`
-- `-rho 5`
-- `-lambda_scale 1.2`
+## Examples
 
-To disable Personalized Item Alignment, set: `-lambda_alignment 0`
+**Multi-VAE + PIA**
 
-### Examples
-
-#### Multi-VAE
-```
+```bash
 python -m train -dataset ml-20m -lambda_alignment 8 -lambda_scale 1.2
 python -m train -dataset MSD -lambda_alignment 8 -lambda_scale 1.2
 python -m train -dataset netflix -lambda_alignment 8 -lambda_scale 1.2
 ```
 
-#### RecVAE with Full Settings: Alternative training, composition prior, and adaptive beta ([RecVAE repository](https://github.com/ilya-shenbin/RecVAE)):
+**RecVAE + PIA, full settings** — alternating training, composition prior, and adaptive beta (see the [RecVAE repository](https://github.com/ilya-shenbin/RecVAE)):
 
-```
-python -m train -dataset ml-20m -lambda_alignment 8 -lambda_scale 1.2 -model_type rec -lambda_alignment -prior_type composition
+```bash
+python -m train -dataset ml-20m -lambda_alignment 8 -lambda_scale 1.2 -model_type rec -prior_type composition -alternative_training
 ```
 
-RecVAE Architecture Only: Reduced training time with rec architecture-only implementation:
-```
+**RecVAE architecture only** — reduced training time:
+
+```bash
 python -m train -dataset MSD -lambda_alignment 8 -lambda_scale 1.2 -model_type rec
-python -m train -dataset netflix -lambda_alignment 8 -lambda_scale 1.2  -model_type rec
+python -m train -dataset netflix -lambda_alignment 8 -lambda_scale 1.2 -model_type rec
 ```
 
-#### Hvamp ([Hvamp repository](https://github.com/psywaves/EVCF)):
-```
+**H+Vamp + PIA** (see the [EVCF repository](https://github.com/psywaves/EVCF)):
+
+```bash
 python -m train -dataset ml-20m -prior_type vamp -model_type hierachical_gated -lambda_alignment 2 -lambda_scale 1.0
 ```
 
+## Evaluation
 
+To evaluate a trained checkpoint, pass the model file name (without the `.pt` extension)
+along with the same architecture options used for training:
 
-### Evaluation
-To evaluate a trained model e.g., `/your_root_directory/checkpoint/model_name.pt`:
+```bash
+python -m evaluation -root /your_root_directory -dataset ml-20m -model_type shallow -model <model_name>
 ```
-python -m evaluation -root /your_root_directory -dataset ml-20m -model_type model -model model_name
+
+## Visualization
+
+To visualize user representations with t-SNE:
+
+```bash
+python -m plot_tsne -root /your_root_directory -dataset ml-20m -model <model_name>
 ```
 
+## Citation
 
-### Visualization
-To visualize user representations using t-SNE:
+If you find this code useful, please cite:
 
+```bibtex
+@inproceedings{vuong2026mechanisms,
+  title     = {On the Mechanisms of Collaborative Learning in {VAE} Recommenders},
+  author    = {Vuong, Tung-Long and Monteil, Julien and Dang, Hien and Vaskovych, Volodymyr and Le, Trung and Nguyen, Vu},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2026}
+}
 ```
-python -m plot_tsne -root /your_root_directory -dataset ml-20m -model model_name
-```
+
+## License
+
+This project is licensed under the CC-BY-NC-4.0 License — see [LICENSE.txt](LICENSE.txt) for details.

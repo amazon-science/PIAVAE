@@ -1,11 +1,35 @@
 # On the Mechanisms of Collaborative Learning in VAE Recommenders
 
-[![arXiv](https://img.shields.io/badge/arXiv-2511.06781-b31b1b.svg)](https://arxiv.org/abs/2511.06781)
+[![ICLR 2026](https://img.shields.io/badge/ICLR-2026-blue.svg)](https://iclr.cc/) [![arXiv](https://img.shields.io/badge/arXiv-2511.06781-b31b1b.svg)](https://arxiv.org/abs/2511.06781) [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/amazon-science/PIAVAE/blob/main/demo.ipynb)
 
-This repository contains the official implementation of the paper
-[**On the Mechanisms of Collaborative Learning in VAE Recommenders**](https://arxiv.org/abs/2511.06781) (ICLR 2026).
+This repository contains the official implementation of the ICLR 2026 paper
+[**On the Mechanisms of Collaborative Learning in VAE Recommenders**](https://arxiv.org/abs/2511.06781).
 
 VAE-based collaborative filtering mostly exploits *local* collaboration among input-similar users while under-using *global* collaboration between distant-but-related users. This work analyzes the mechanisms behind this (latent proximity, β-KL regularization, input masking) and proposes **Personalized Item Alignment (PIA)** — an anchor regularizer that aligns user posteriors with item embeddings, enabling global consistency while preserving user identity. The method is validated on MovieLens-20M, Netflix, and Million Song Data, and was deployed on an Amazon streaming platform following a successful online experiment.
+
+## How it works
+
+Binary input masking creates stochastic overlaps between users' interaction vectors, letting distant-but-related users collaborate — e.g. masking can make two users with disjoint histories look alike, so a valid recommendation can propagate between them:
+
+<p align="center">
+  <img src="figures/collaboration_masking.png" width="420" alt="Input masking enables collaboration between distant users"/>
+</p>
+
+Collaboration is governed by latent proximity: the expected Wasserstein distance between two users' masked posteriors is bounded by the KL term, so gradient sharing fades as users move apart in latent space:
+
+<p align="center">
+  <img src="figures/w1_bound.png" width="640" alt="W1 distance between masked posteriors is bounded by the KL term"/>
+</p>
+
+PIA anchors each user's posterior to the embeddings of their interacted items, keeping user identity intact (structured by activity level, below) while enabling global consistency:
+
+<p align="center">
+  <img src="figures/tsne_user_embeddings.png" width="420" alt="t-SNE of user representations grouped by activity level"/>
+</p>
+
+## Quick start on Colab
+
+The fastest way to try PIA is the demo notebook [`demo.ipynb`](demo.ipynb) — it downloads MovieLens-20M, trains Multi-VAE + PIA for a few epochs on a free Colab GPU, evaluates Recall/NDCG, and shows live recommendations for a held-out user. Click the Colab badge above to launch it.
 
 ## Installation
 
@@ -19,6 +43,7 @@ The code was tested with Python 3.8, PyTorch 2.4, and CUDA 12.1.
 
 | File | Purpose |
 |---|---|
+| `demo.ipynb` | End-to-end Colab demo (download → train → evaluate → recommend) |
 | `train.py` | Train a model |
 | `evaluation.py` | Evaluate a trained checkpoint (Recall@K, NDCG@K) |
 | `plot_tsne.py` | Visualize user representations with t-SNE |
